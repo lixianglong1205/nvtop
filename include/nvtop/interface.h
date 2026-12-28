@@ -117,6 +117,10 @@ void interface_set_stream_update_interval(struct nvtop_interface *interface, int
 // label shows nothing there
 void interface_set_shortcut_bar_label(const char *label);
 
+// Shows the CPU temperature at the right end of the shortcut bar, before the
+// hostname, in ℃. Called at each monitor refresh; valid false shows "CPU N/A".
+void interface_set_cpu_temperature(struct nvtop_interface *interface, bool valid, double celsius);
+
 void apply_plot_colors(const unsigned char plot_color_idx[MAX_LINES_PER_PLOT]);
 
 #endif // INTERFACE_H_

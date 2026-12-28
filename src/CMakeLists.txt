@@ -18,6 +18,7 @@ set(nvtop_interface_sources
   interface_setup_win.c
   interface_ring_buffer.c
   extract_gpuinfo.c
+  cputemp.c
   pcie_utilization.c
   time.c
   plot.c
@@ -326,6 +327,14 @@ endif()
 set_property(TARGET nvtop PROPERTY C_STANDARD 11)
 
 target_compile_definitions(nvtop PRIVATE _GNU_SOURCE)
+if(NVTOP_CPU_TEMP_FILE_DEFAULT)
+  target_compile_definitions(nvtop PRIVATE
+    NVTOP_CPU_TEMP_FILE_DEFAULT="${NVTOP_CPU_TEMP_FILE_DEFAULT}")
+endif()
+if(NVTOP_BUNDLE_WSL_CPU_HELPER)
+  target_compile_definitions(nvtop PRIVATE
+    NVTOP_WSL_HELPER_DIR="${NVTOP_WSL_HELPER_DIR}")
+endif()
 
 target_link_libraries(nvtop
   PRIVATE ncurses m ${CMAKE_DL_LIBS})

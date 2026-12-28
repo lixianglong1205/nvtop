@@ -326,6 +326,10 @@ struct nvtop_interface {
   interface_ring_buffer saved_data_ring;
   struct setup_window setup_win;
   bool colors_initialized; // Colors were set up at startup (changing the option needs a restart)
+  // CPU temperature at the right end of the shortcut bar, before the hostname.
+  // Only the interactive monitor sets it: a replay shows none.
+  bool cpu_temp_shown;     // interface_set_cpu_temperature was called
+  char cpu_temp_text[40];  // "CPU 47.8℃", or "CPU N/A" without a readable sensor
 };
 
 // Whether the graphical meter style can actually be drawn. The meters only use
@@ -352,6 +356,9 @@ enum device_field {
 
 // Draw the hostname right-aligned in the shortcut bar, if there is room left for it
 void draw_shortcut_bar_hostname(WINDOW *win, bool show_hostname);
+// Draw the CPU temperature and then the hostname right-aligned in the shortcut
+// bar; the CPU temperature is skipped when NULL
+void draw_shortcut_bar_status(WINDOW *win, const char *cpu_temp_text, bool show_hostname);
 // From the setup window: shows or hides the hostname, and saves the choice
 void interface_toggle_show_hostname(struct nvtop_interface *interface);
 // From the setup window: turns the mouse on or off, and saves the choice

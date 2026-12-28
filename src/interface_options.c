@@ -161,7 +161,7 @@ void alloc_interface_options_internals(char *config_location, unsigned num_devic
   options->gpu_plot_color_idx[1] = 3;  // Yellow
   options->gpu_plot_color_idx[2] = 2;  // Green
   options->gpu_plot_color_idx[3] = 4;  // Blue
-  options->plot_style = nvtop_plot_style_braille;
+  options->plot_style = nvtop_plot_style_line;
   options->meter_style = nvtop_meter_style_graphical;
   options->meter_effective_load = true;
   options->sriov_details = nvtop_sriov_details_full;

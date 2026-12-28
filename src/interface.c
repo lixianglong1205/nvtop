@@ -172,6 +172,22 @@ void interface_toggle_show_hostname(struct nvtop_interface *interface) {
   nvtop_hostname_changed = true;
 }
 
+// The CPU temperature text changed since the shortcut bar was last drawn
+static bool nvtop_cpu_temp_changed = false;
+
+void interface_set_cpu_temperature(struct nvtop_interface *interface, bool valid, double celsius) {
+  char text[sizeof(interface->cpu_temp_text)];
+  if (valid)
+    snprintf(text, sizeof(text), "CPU %.1f\u2103", celsius);
+  else
+    snprintf(text, sizeof(text), "CPU N/A");
+  if (!interface->cpu_temp_shown || strcmp(interface->cpu_temp_text, text) != 0) {
+    snprintf(interface->cpu_temp_text, sizeof(interface->cpu_temp_text), "%s", text);
+    nvtop_cpu_temp_changed = true;
+  }
+  interface->cpu_temp_shown = true;
+}
+
 static enum mouse_event_order mouse_event_order = mouse_event_order_unknown;
 
 enum mouse_event_order interface_mouse_event_order(void) { return mouse_event_order; }
@@ -248,8 +264,19 @@ void interface_add_shortcut_region(struct nvtop_interface *interface, int start,
   regions->regions[regions->count++] = (struct shortcut_region){(short)start, (short)end, key};
 }
 
-void draw_shortcut_bar_hostname(WINDOW *win, bool show_hostname) {
-  if (!nvtop_hostname_is_label && !show_hostname)
+// Columns taken on screen by a UTF-8 text: the multibyte code points used here
+// (℃, non-ASCII hostnames) count as one column each, as ncurses draws them.
+static int shortcut_text_columns(const char *text) {
+  int columns = 0;
+  for (const unsigned char *p = (const unsigned char *)text; *p; ++p)
+    if ((*p & 0xC0) != 0x80)
+      ++columns;
+  return columns;
+}
+
+void draw_shortcut_bar_status(WINDOW *win, const char *cpu_temp_text, bool show_hostname) {
+  bool with_cpu = cpu_temp_text && cpu_temp_text[0];
+  if (!with_cpu && !nvtop_hostname_is_label && !show_hostname)
     return;
   if (!nvtop_hostname_resolved) {
     const char *hostname = local_hostname();
@@ -260,7 +287,8 @@ void draw_shortcut_bar_hostname(WINDOW *win, bool show_hostname) {
       nvtop_hostname[0] = '\0';
     nvtop_hostname_resolved = true;
   }
-  if (nvtop_hostname[0] == '\0')
+  bool with_hostname = (nvtop_hostname_is_label || show_hostname) && nvtop_hostname[0] != '\0';
+  if (!with_cpu && !with_hostname)
     return;
   int rows, cols;
   getmaxyx(win, rows, cols);
@@ -268,15 +296,26 @@ void draw_shortcut_bar_hostname(WINDOW *win, bool show_hostname) {
   int cur_row, cur_col;
   getyx(win, cur_row, cur_col);
   (void)cur_row;
+  int cpu_cols = with_cpu ? shortcut_text_columns(cpu_temp_text) : 0;
+  // The hostname keeps the room it had, counted in bytes as before
+  int host_cols = with_hostname ? (int)strlen(nvtop_hostname) : 0;
+  int gap = with_cpu && with_hostname ? 2 : 0;
   // One blank column before the right border, which also keeps the write off the bottom-right
   // cell, where ncurses has to resort to an insert-character to avoid wrapping.
-  int start_col = cols - (int)strlen(nvtop_hostname) - 1;
-  // Keep two blank columns after the shortcuts, and drop the hostname rather than overwrite them
+  int start_col = cols - (cpu_cols + gap + host_cols) - 1;
+  // Keep two blank columns after the shortcuts, and drop what does not fit rather than overwrite them
   if (start_col - 2 < cur_col)
     return;
   wattr_set(win, A_NORMAL, magenta_color, NULL);
-  mvwprintw(win, 0, start_col, "%s", nvtop_hostname);
+  if (with_cpu)
+    mvwprintw(win, 0, start_col, "%s", cpu_temp_text);
+  if (with_hostname)
+    mvwprintw(win, 0, start_col + cpu_cols + gap, "%s", nvtop_hostname);
   wstandend(win);
+}
+
+void draw_shortcut_bar_hostname(WINDOW *win, bool show_hostname) {
+  draw_shortcut_bar_status(win, NULL, show_hostname);
 }
 
 static unsigned int sizeof_process_field[process_field_count] = {
@@ -3107,9 +3146,10 @@ static void draw_process_shortcuts(struct nvtop_interface *interface) {
   // Not drawn last frame, a hidden bar was erased: it is drawn again in full
   if (interface->bar_drawn && option_window->state == option_window->previous_state &&
       option_window->state != nvtop_option_state_filter && list_shown == option_window->previous_list_shown &&
-      filter_shown == option_window->previous_filter_shown && !nvtop_hostname_changed)
+      filter_shown == option_window->previous_filter_shown && !nvtop_hostname_changed && !nvtop_cpu_temp_changed)
     return;
   nvtop_hostname_changed = false;
+  nvtop_cpu_temp_changed = false;
   WINDOW *win = interface->shortcut_window;
   enum nvtop_option_window_state current_state = interface->process.option_window.state;
   interface_clear_shortcut_regions(interface);
@@ -3171,7 +3211,8 @@ static void draw_process_shortcuts(struct nvtop_interface *interface) {
     break;
   }
   wclrtoeol(win);
-  draw_shortcut_bar_hostname(win, interface->options.show_hostname);
+  draw_shortcut_bar_status(win, interface->cpu_temp_shown ? interface->cpu_temp_text : NULL,
+                           interface->options.show_hostname);
   wnoutrefresh(win);
   option_window->previous_state = current_state;
   option_window->previous_list_shown = list_shown;

@@ -9,6 +9,11 @@ project(nvtop VERSION 4.0.0
 
 option(NVTOP_BUILD_LAYOUT_PREVIEW "Build the interactive layout preview with simulated GPUs" OFF)
 option(NVTOP_BUILD_AGGREGATOR "Build nvtop-aggregate when the C++ compiler has C++17 and threads are available" ON)
+set(NVTOP_CPU_TEMP_FILE_DEFAULT "" CACHE STRING
+  "Helper-written CPU temperature file read by default (empty: use hwmon/thermal sysfs)")
+option(NVTOP_BUNDLE_WSL_CPU_HELPER "Bundle the Windows CPU temperature helper and PawnIO setup for WSL" ON)
+set(NVTOP_WSL_HELPER_DIR "${CMAKE_INSTALL_PREFIX}/lib/nvtop" CACHE PATH
+  "Installed directory holding the bundled WSL CPU temperature helper")
 
 set(default_build_type "Release")
 # Default build type
@@ -234,6 +239,22 @@ install(FILES
   DESTINATION share/metainfo
   PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ)
 
+# Windows CPU temperature helper and the PawnIO installer it can run when the
+# driver is missing. nvtop copies and starts them by itself when running in WSL.
+if(NVTOP_BUNDLE_WSL_CPU_HELPER)
+  set(NVTOP_WSL_HELPER_FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/poc/cpu_temp_pawnio.exe"
+    "${CMAKE_CURRENT_SOURCE_DIR}/poc/vendor/PawnIO_setup.exe")
+  foreach(NVTOP_WSL_HELPER_FILE IN LISTS NVTOP_WSL_HELPER_FILES)
+    if(NOT EXISTS "${NVTOP_WSL_HELPER_FILE}")
+      message(FATAL_ERROR "Missing bundled WSL CPU helper file: ${NVTOP_WSL_HELPER_FILE}")
+    endif()
+  endforeach()
+  install(FILES ${NVTOP_WSL_HELPER_FILES}
+    DESTINATION lib/nvtop
+    PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ)
+endif()
+
 configure_file(
   "${CMAKE_CURRENT_SOURCE_DIR}/cmake/cmake_uninstall.cmake.in"
   "${CMAKE_CURRENT_BINARY_DIR}/cmake_uninstall.cmake"
@@ -252,3 +273,27 @@ if (NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
 endif()
 include(CTest)
 add_subdirectory(tests)
+
+#///////////////////////////////////////////////////////////////////#
+#                             PACKAGING                             #
+#///////////////////////////////////////////////////////////////////#
+
+set(CPACK_PACKAGE_NAME "nvtop")
+set(CPACK_PACKAGE_VENDOR "nvtop")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
+  "Interactive GPU process monitor with live CPU temperature readout")
+set(CPACK_PACKAGE_DESCRIPTION
+  "nvtop is an htop-like interactive GPU process monitor. This build adds a live CPU temperature readout in degrees Celsius to the shortcut bar.")
+set(CPACK_PACKAGE_CONTACT "nvtop maintainers")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}+cpu3")
+set(CPACK_DEBIAN_PACKAGE_MAINTAINER "nvtop maintainers")
+set(CPACK_DEBIAN_PACKAGE_SECTION "utils")
+set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
+set(CPACK_DEBIAN_PACKAGE_DEPENDS
+  "libc6 (>= 2.34), libncursesw6, libtinfo6, libstdc++6, libgcc-s1")
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS OFF)
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
+set(CPACK_PACKAGE_DIRECTORY "${CMAKE_BINARY_DIR}")
+set(CPACK_GENERATOR "DEB")
+include(CPack)

@@ -20,6 +20,7 @@
 // The modes that read the local devices: the interface, and the snapshots of
 // -s and -l
 
+#include "nvtop/cputemp.h"
 #include "nvtop/extract_gpuinfo.h"
 #include "nvtop/hostname.h"
 #include "nvtop/interface.h"
@@ -188,6 +189,7 @@ int run_interactive_mode(const struct nvtop_cli_options *cli) {
 
   struct nvtop_interface *interface =
       initialize_curses(allDevCount, numMonitoredGpus, interface_largest_gpu_name(&monitoredGpus), allDevicesOptions);
+  cputemp_init();
   timeout(interface_update_interval(interface));
 
   double time_slept = interface_update_interval(interface);
@@ -198,6 +200,10 @@ int run_interactive_mode(const struct nvtop_cli_options *cli) {
       gpuinfo_refresh_dynamic_info(&monitoredGpus);
       if (gpuinfo_exit_request())
         break;
+      // The CPU temperature is sampled with the GPU metrics, so both refresh together
+      double cpu_temperature = 0.;
+      bool cpu_temperature_valid = cputemp_read(&cpu_temperature);
+      interface_set_cpu_temperature(interface, cpu_temperature_valid, cpu_temperature);
       if (!interface_freeze_processes(interface)) {
         gpuinfo_refresh_processes(&monitoredGpus);
         gpuinfo_utilisation_rate(&monitoredGpus);
